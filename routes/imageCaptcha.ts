@@ -49,7 +49,10 @@ export const verifyImageCaptcha = () => async (req: Request, res: Response, next
       },
       order: [['createdAt', 'DESC']]
     })
-    if (!captchas[0] || req.body.answer === captchas[0].answer) {
+    // PATCH (CAPTCHA Bypass): require a valid, recently-issued captcha. The original
+    // `!captchas[0] || ...` let a request with NO outstanding captcha pass straight
+    // through. Now a missing captcha is treated as a failed challenge.
+    if (captchas[0] && req.body.answer === captchas[0].answer) {
       next()
     } else {
       res.status(401).send(res.__('Wrong answer to CAPTCHA. Please try again.'))

@@ -14,16 +14,23 @@ import * as utils from '../lib/utils'
 export function createProductReviews () {
   return async (req: Request, res: Response) => {
     const user = security.authenticatedUsers.from(req)
+    // PATCH (forgedReviewChallenge): bind the review author to the authenticated
+    // user instead of trusting the client-supplied `author`, so a review can no
+    // longer be posted in another user's name.
+    if (!user?.data?.email) {
+      return res.status(401).json({ error: 'Authentication required' })
+    }
+    const author = user.data.email
     challengeUtils.solveIf(
       challenges.forgedReviewChallenge,
-      () => user?.data?.email !== req.body.author
+      () => author !== req.body.author
     )
 
     try {
       await reviewsCollection.insert({
         product: req.params.id,
         message: req.body.message,
-        author: req.body.author,
+        author,
         likesCount: 0,
         likedBy: []
       })

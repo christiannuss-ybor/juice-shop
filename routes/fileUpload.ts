@@ -39,10 +39,15 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
               .pipe(unzipper.Parse())
               .on('entry', function (entry: any) {
                 const fileName = entry.path
-                const absolutePath = path.resolve('uploads/complaints/' + fileName)
-                challengeUtils.solveIf(challenges.fileWriteChallenge, () => { return absolutePath === path.resolve('ftp/legal.md') })
-                if (absolutePath.includes(path.resolve('.'))) {
-                  entry.pipe(fs.createWriteStream('uploads/complaints/' + fileName).on('error', function (err) { next(err) }))
+                const uploadDir = path.resolve('uploads/complaints/')
+                const absolutePath = path.resolve(uploadDir, fileName)
+                // PATCH (fileWriteChallenge): prevent zip-slip. An entry is only written
+                // if its resolved path stays *inside* uploads/complaints. The previous
+                // check (absolutePath.includes(path.resolve('.'))) was satisfied by any
+                // path within the project root, allowing ../../ traversal (e.g. ftp/legal.md
+                // or the promo .vtt used by videoXssChallenge).
+                if (absolutePath === uploadDir || absolutePath.startsWith(uploadDir + path.sep)) {
+                  entry.pipe(fs.createWriteStream(absolutePath).on('error', function (err) { next(err) }))
                 } else {
                   entry.autodrain()
                 }
@@ -80,7 +85,12 @@ function handleXmlUpload ({ file }: Request, res: Response, next: NextFunction) 
       try {
         const sandbox = { libxml, data }
         vm.createContext(sandbox)
-        const xmlDoc = vm.runInContext('libxml.parseXml(data, { noblanks: true, noent: true, nocdata: true })', sandbox, { timeout: 2000 })
+        // PATCH (xxeFileDisclosureChallenge / xxeDosChallenge): parse with external
+        // entity substitution DISABLED (noent:false, noblanks/nocdata only) and with
+        // network access off (nonet:true). This prevents XML eXternal Entity attacks:
+        // file:// disclosure (e.g. /etc/passwd) and entity-expansion / external-fetch
+        // DoS (e.g. file:///dev/random) can no longer be triggered.
+        const xmlDoc = vm.runInContext('libxml.parseXml(data, { noblanks: true, noent: false, nocdata: true, nonet: true, dtdload: false, dtdvalid: false })', sandbox, { timeout: 2000 })
         const xmlString = xmlDoc.toString(false)
         challengeUtils.solveIf(challenges.xxeFileDisclosureChallenge, () => { return (utils.matchesEtcPasswdFile(xmlString) || utils.matchesSystemIniFile(xmlString)) })
         res.status(410)

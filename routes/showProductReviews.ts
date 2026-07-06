@@ -27,15 +27,17 @@ global.sleep = (time: number) => {
 
 export function showProductReviews () {
   return (req: Request, res: Response, next: NextFunction) => {
-    // Truncate id to avoid unintentional RCE
-    const id = !utils.isChallengeEnabled(challenges.noSqlCommandChallenge) ? Number(req.params.id) : utils.trunc(req.params.id, 40)
+    // PATCH (noSqlCommandChallenge): always coerce the id to a number so no
+    // attacker-supplied JavaScript can reach the query. A non-numeric id is rejected.
+    const id = Number(req.params.id)
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ error: 'Invalid product id' })
+      return
+    }
 
-    // Measure how long the query takes, to check if there was a nosql dos attack
-    const t0 = new Date().getTime()
-
-    db.reviewsCollection.find({ $where: 'this.product == ' + id }).then((reviews: Review[]) => {
-      const t1 = new Date().getTime()
-      challengeUtils.solveIf(challenges.noSqlCommandChallenge, () => { return (t1 - t0) > 2000 })
+    // PATCH (noSqlCommandChallenge): use a structured equality query instead of a
+    // $where JavaScript predicate, eliminating the server-side-JS DoS/injection sink.
+    db.reviewsCollection.find({ product: id }).then((reviews: Review[]) => {
       const user = security.authenticatedUsers.from(req)
       for (let i = 0; i < reviews.length; i++) {
         if (user === undefined || reviews[i].likedBy.includes(user.data.email)) {

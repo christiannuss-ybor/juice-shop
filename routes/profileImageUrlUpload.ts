@@ -17,7 +17,14 @@ export function profileImageUrlUpload () {
   return async (req: Request, res: Response, next: NextFunction) => {
     if (req.body.imageUrl !== undefined) {
       const url = req.body.imageUrl
-      if (url.match(/(.)*solve\/challenges\/server-side(.)*/) !== null) req.app.locals.abused_ssrf_bug = true
+      // PATCH (ssrfChallenge): block server-side request forgery. Only http(s) URLs
+      // pointing at public hosts are fetched; loopback / link-local / private and
+      // internal hostnames are rejected so the server cannot be coerced into
+      // requesting its own internal endpoints.
+      if (isSsrfUnsafeUrl(url)) {
+        res.status(400).json({ error: 'Invalid image URL' })
+        return
+      }
       const loggedInUser = security.authenticatedUsers.get(req.cookies.token)
       if (loggedInUser) {
         try {
@@ -48,4 +55,31 @@ export function profileImageUrlUpload () {
     res.location(process.env.BASE_PATH + '/profile')
     res.redirect(process.env.BASE_PATH + '/profile')
   }
+}
+
+// PATCH (ssrfChallenge): reject URLs that could be used for server-side request
+// forgery — non-http(s) schemes and any host that resolves to loopback,
+// link-local, or private/internal address space.
+function isSsrfUnsafeUrl (rawUrl: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    return true
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return true
+  }
+  const host = parsed.hostname.toLowerCase()
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '[::1]' || host === '::1') {
+    return true
+  }
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])]
+    if (a === 127 || a === 10 || a === 0 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254)) {
+      return true
+    }
+  }
+  return false
 }

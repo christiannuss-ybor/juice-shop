@@ -36,7 +36,15 @@ export function changePassword () {
       return
     }
 
-    if (currentPassword && security.hash(currentPassword) !== loggedInUser.data.password) {
+    // PATCH (changePasswordBenderChallenge / Session Management Flaw): require the
+    // current password and verify it. The original guard (`if (currentPassword && ...)`)
+    // let a request with NO current password skip the check entirely (CSRF-style
+    // password change). Now an absent or incorrect current password is rejected.
+    if (!currentPassword) {
+      res.status(401).send(res.__('Current password is required.'))
+      return
+    }
+    if (security.hash(currentPassword) !== loggedInUser.data.password) {
       res.status(401).send(res.__('Current password is not correct.'))
       return
     }

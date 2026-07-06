@@ -46,29 +46,21 @@ const UserModelInit = (sequelize: Sequelize) => { // vuln-code-snippet start wea
         type: DataTypes.STRING,
         defaultValue: '',
         set (username: string) {
-          if (utils.isChallengeEnabled(challenges.persistedXssUserChallenge)) {
-            username = security.sanitizeLegacy(username)
-          } else {
-            username = security.sanitizeSecure(username)
-          }
-          this.setDataValue('username', username)
+          // PATCH (usernameXssChallenge): always use the strong recursive sanitizer
+          // instead of the homegrown regex sanitizeLegacy, which could be bypassed
+          // (e.g. <<a|ascript>...</script>) to inject a <script> tag into the legacy
+          // profile page. CSP-bypass XSS via the username is therefore prevented.
+          this.setDataValue('username', security.sanitizeSecure(username))
         }
       },
       email: {
         type: DataTypes.STRING,
         unique: true,
         set (email: string) {
-          if (utils.isChallengeEnabled(challenges.persistedXssUserChallenge)) {
-            challengeUtils.solveIf(challenges.persistedXssUserChallenge, () => {
-              return utils.contains(
-                email,
-                '<iframe src="javascript:alert(`xss`)">'
-              )
-            })
-          } else {
-            email = security.sanitizeSecure(email)
-          }
-          this.setDataValue('email', email)
+          // PATCH (persistedXssUserChallenge): always sanitize the email so a stored
+          // XSS payload (e.g. <iframe src="javascript:...">) can never be persisted,
+          // regardless of any challenge flag.
+          this.setDataValue('email', security.sanitizeSecure(email))
         }
       }, // vuln-code-snippet hide-end
       password: {

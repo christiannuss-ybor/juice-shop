@@ -40,19 +40,11 @@ const FeedbackModelInit = (sequelize: Sequelize) => {
       comment: {
         type: DataTypes.STRING,
         set (comment: string) {
-          let sanitizedComment: string
-          if (utils.isChallengeEnabled(challenges.persistedXssFeedbackChallenge)) {
-            sanitizedComment = security.sanitizeHtml(comment)
-            challengeUtils.solveIf(challenges.persistedXssFeedbackChallenge, () => {
-              return utils.contains(
-                sanitizedComment,
-                '<iframe src="javascript:alert(`xss`)">'
-              )
-            })
-          } else {
-            sanitizedComment = security.sanitizeSecure(comment)
-          }
-          this.setDataValue('comment', sanitizedComment)
+          // PATCH (persistedXssFeedbackChallenge): always use the strong recursive
+          // sanitizer (sanitizeSecure) instead of the single-pass sanitizeHtml that
+          // could be bypassed (e.g. <<script>x</script>iframe ...). Stored XSS in
+          // feedback comments is therefore prevented regardless of any challenge flag.
+          this.setDataValue('comment', security.sanitizeSecure(comment))
         }
       },
       rating: {

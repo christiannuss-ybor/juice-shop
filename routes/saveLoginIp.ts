@@ -19,11 +19,10 @@ export function saveLoginIp () {
       if (Array.isArray(lastLoginIp)) {
         lastLoginIp = lastLoginIp[0]
       }
-      if (utils.isChallengeEnabled(challenges.httpHeaderXssChallenge)) {
-        challengeUtils.solveIf(challenges.httpHeaderXssChallenge, () => { return lastLoginIp === '<iframe src="javascript:alert(`xss`)">' })
-      } else {
-        lastLoginIp = security.sanitizeSecure(lastLoginIp ?? '')
-      }
+      // PATCH (httpHeaderXssChallenge): always sanitize the attacker-controllable
+      // True-Client-IP header before persisting it, so a stored XSS payload in the
+      // last-login-IP can never be reflected on the page.
+      lastLoginIp = security.sanitizeSecure(lastLoginIp ?? '')
       if (lastLoginIp === undefined) {
         lastLoginIp = utils.toSimpleIpAddress(req.socket.remoteAddress ?? '')
       }

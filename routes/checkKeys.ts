@@ -7,7 +7,14 @@ export function checkKeys () {
   return async (req: Request, res: Response) => {
     try {
       const { HDNodeWallet } = await import('ethers')
-      const mnemonic = 'purpose betray marriage blame crunch monitor spin slide donate sport lift clutch'
+      // PATCH (nftUnlockChallenge / Nautical Mystery): never hardcode the wallet
+      // mnemonic in source. Load it from the environment; if it is not configured,
+      // the key-check is unavailable rather than leaking a derivable private key.
+      const mnemonic = process.env.NFT_WALLET_MNEMONIC
+      if (!mnemonic) {
+        res.status(503).json({ success: false, message: 'Wallet verification is not configured.' })
+        return
+      }
       const mnemonicWallet = HDNodeWallet.fromPhrase(mnemonic)
       const privateKey = mnemonicWallet.privateKey
       const publicKey = mnemonicWallet.publicKey

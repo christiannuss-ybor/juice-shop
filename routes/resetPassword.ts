@@ -23,6 +23,13 @@ export function resetPassword () {
       next(new Error('Blocked illegal activity by ' + connection.remoteAddress))
       return
     }
+    // PATCH (resetPasswordBjoernOwaspChallenge / Bjoern's Favorite Pet): enforce a
+    // minimum security-answer length so short, guessable answers (e.g. a pet name
+    // like "Zaya") are rejected before the answer is even checked.
+    if (typeof answer !== 'string' || answer.length < 10) {
+      res.status(401).send(res.__('Wrong answer to security question.'))
+      return
+    }
     if (!newPassword || newPassword === 'undefined') {
       res.status(401).send(res.__('Password cannot be empty.'))
       return
