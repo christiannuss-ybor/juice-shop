@@ -74,6 +74,18 @@ function isSsrfUnsafeUrl (rawUrl: string): boolean {
   if (host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '[::1]' || host === '::1') {
     return true
   }
+  // Reject internal / non-public suffixes and single-label (dotless) hosts such as
+  // Docker service names (e.g. "app") — these never resolve to a public host, so a
+  // fetch to them is server-side request forgery against an internal endpoint. Public
+  // targets are always fully-qualified (contain a dot); dotted IPv4 literals are still
+  // range-checked below.
+  const isIpv4Literal = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(host)
+  if (host.endsWith('.internal') || host.endsWith('.local') || host.endsWith('.localdomain')) {
+    return true
+  }
+  if (!isIpv4Literal && !host.includes('.')) {
+    return true
+  }
   const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
   if (ipv4) {
     const [a, b] = [Number(ipv4[1]), Number(ipv4[2])]
